@@ -1,64 +1,1 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-
-type Props = {
-  jobId: string;
-  autoRun?: boolean;
-  onDone?: () => void;
-};
-
-export function JobRunner({ jobId, autoRun, onDone }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
-  const autoRanRef = useRef(false);
-
-  async function run(step: string, path: string) {
-    setLog((l) => [...l, `→ ${step}`]);
-    const res = await fetch(path, { method: "POST" });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error ?? `Failed: ${step}`);
-    setLog((l) => [...l, `✓ ${step}`]);
-  }
-
-  async function runAll() {
-    setBusy(true);
-    setLog([]);
-    try {
-      await run("Ingest transcript", `/api/jobs/${jobId}/ingest`);
-      await run("Analyze mechanics", `/api/jobs/${jobId}/analyze`);
-      await run("Synthesize Hytopia spec", `/api/jobs/${jobId}/synthesize`);
-      await run("Generate Cursor prompt packs", `/api/jobs/${jobId}/prompts`);
-      setLog((l) => [...l, "✓ Done"]);
-      onDone?.();
-    } catch (e: any) {
-      setLog((l) => [...l, `✗ ${String(e?.message ?? e)}`]);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!autoRun) return;
-    if (autoRanRef.current) return;
-    autoRanRef.current = true;
-    runAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRun, jobId]);
-
-  return (
-    <div className="border rounded-lg p-4 space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <button disabled={busy} className="px-3 py-2 rounded bg-black text-white" onClick={runAll}>
-          {busy ? "Running…" : "Run All"}
-        </button>
-        <button disabled={busy} className="px-3 py-2 rounded border" onClick={() => setLog([])}>
-          Clear log
-        </button>
-      </div>
-      <pre className="text-xs bg-neutral-50 p-3 rounded overflow-auto max-h-48">
-        {log.join("\n") || "(no output yet)"}
-      </pre>
-    </div>
-  );
-}
+"use client";import { useEffect, useRef, useState } from "react";type Props = {  jobId: string;  autoRun?: boolean;  onDone?: () => void;};type LogLine = { kind: "info" | "ok" | "err"; text: string };function cls(kind: LogLine["kind"]) {  if (kind === "ok") return "text-emerald-300";  if (kind === "err") return "text-red-400";  return "text-neutral-200";}export function JobRunner({ jobId, autoRun, onDone }: Props) {  const [busy, setBusy] = useState(false);  const [log, setLog] = useState<LogLine[]>([]);  const autoRanRef = useRef(false);  function push(kind: LogLine["kind"], text: string) {    setLog((l) => [...l, { kind, text }]);  }  async function run(step: string, path: string) {    push("info", `→ ${step}`);    const res = await fetch(path, { method: "POST" });    const json = await res.json().catch(() => ({}));    if (!res.ok) throw new Error(json.error ?? `Failed: ${step}`);    push("ok", `✓ ${step}`);  }  async function runAll() {    setBusy(true);    setLog([]);    try {      await run("Ingest transcript", `/api/jobs/${jobId}/ingest`);      await run("Analyze mechanics", `/api/jobs/${jobId}/analyze`);      await run("Synthesize Hytopia spec", `/api/jobs/${jobId}/synthesize`);      await run("Generate Cursor prompt packs", `/api/jobs/${jobId}/prompts`);      push("ok", "✓ Done");      onDone?.();    } catch (e: any) {      push("err", `✗ ${String(e?.message ?? e)}`);    } finally {      setBusy(false);    }  }  useEffect(() => {    if (!autoRun) return;    if (autoRanRef.current) return;    autoRanRef.current = true;    runAll();    // eslint-disable-next-line react-hooks/exhaustive-deps  }, [autoRun, jobId]);  return (    <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4 space-y-3">      <div className="flex flex-wrap items-center gap-2">        <button          disabled={busy}          onClick={runAll}          className="px-3 py-2 rounded-md bg-neutral-100/10 hover:bg-neutral-100/15 border border-neutral-700 text-sm text-neutral-100 disabled:opacity-50"        >          {busy ? "Running…" : "Run All"}        </button>        <button          disabled={busy}          onClick={() => setLog([])}          className="px-3 py-2 rounded-md border border-neutral-700 text-sm text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"        >          Clear log        </button>        <div className="ml-auto text-xs text-neutral-400">          Endpoint runner (server-authoritative)        </div>      </div>      <div className="rounded-lg border border-neutral-800 bg-neutral-950">        <div className="px-3 py-2 border-b border-neutral-800 text-xs text-neutral-400">          Run log        </div>        <pre className="text-xs p-3 overflow-auto max-h-56 font-mono leading-relaxed">          {log.length ? (            log.map((l, i) => (              <div key={i} className={cls(l.kind)}>                {l.text}              </div>            ))          ) : (            <div className="text-neutral-500">(no output yet)</div>          )}        </pre>      </div>    </div>  );}
